@@ -1,0 +1,368 @@
+#include <cctype>
+#include <ctime>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <string>
+#include <vector>
+
+using namespace std;
+
+const int ROWS = 7;
+const int SEATS_PER_ROW = 12;
+const int MOVIES_COUNT = 4;
+
+struct Booking {
+    string buyerName;
+    string movie;
+    char row;
+    int seat;
+    double price;
+};
+
+struct MovieSession {
+    string movieName;
+    char hall[ROWS][SEATS_PER_ROW];
+};
+
+const double prices[ROWS] = {180, 180, 200, 200, 220, 250, 280};
+
+void logEvent(const string& message) {
+    ofstream logFile("log.txt", ios::app);
+
+    if (!logFile.is_open()) {
+        cerr << "Помилка відкриття файлу журналу log.txt\n";
+        return;
+    }
+
+    time_t now = time(nullptr);
+    tm* localTime = localtime(&now);
+
+    logFile << put_time(localTime, "%Y-%m-%d %H:%M:%S")
+            << " | " << message << '\n';
+}
+
+void clearInput() {
+    cin.clear();
+    cin.ignore(numeric_limits<streamsize>::max(), '\n');
+}
+
+int readInt(const string& message, int minValue, int maxValue) {
+    int value;
+
+    while (true) {
+        cout << message;
+
+        if (cin >> value && value >= minValue && value <= maxValue) {
+            clearInput();
+            return value;
+        }
+
+        cout << "Помилка: введіть число від " << minValue
+             << " до " << maxValue << ".\n";
+        clearInput();
+    }
+}
+
+char readRow() {
+    char rowChar;
+
+    while (true) {
+        cout << "Ряд (A-" << char('A' + ROWS - 1) << "): ";
+
+        if (cin >> rowChar) {
+            clearInput();
+            rowChar = static_cast<char>(toupper(static_cast<unsigned char>(rowChar)));
+
+            if (rowChar >= 'A' && rowChar < 'A' + ROWS) {
+                return rowChar;
+            }
+        }
+
+        cout << "Помилка: введіть коректний ряд від A до "
+             << char('A' + ROWS - 1) << ".\n";
+    }
+}
+
+string readName() {
+    string name;
+
+    while (true) {
+        cout << "Ваше ім'я: ";
+        getline(cin, name);
+
+        if (!name.empty() && name.length() <= 40) {
+            return name;
+        }
+
+        cout << "Помилка: ім'я не може бути порожнім або довшим за 40 символів.\n";
+    }
+}
+
+void initHall(char hall[ROWS][SEATS_PER_ROW]) {
+    for (int i = 0; i < ROWS; i++) {
+        for (int j = 0; j < SEATS_PER_ROW; j++) {
+            hall[i][j] = '.';
+        }
+    }
+}
+
+void initSessions(MovieSession sessions[MOVIES_COUNT]) {
+    const string movieNames[MOVIES_COUNT] = {
+        "Dune: Part Two",
+        "Oppenheimer",
+        "Poor Things",
+        "Interstellar"
+    };
+
+    for (int i = 0; i < MOVIES_COUNT; i++) {
+        sessions[i].movieName = movieNames[i];
+        initHall(sessions[i].hall);
+    }
+}
+
+void showMovies(const MovieSession sessions[MOVIES_COUNT]) {
+    cout << "\nДоступні фільми:\n";
+
+    for (int i = 0; i < MOVIES_COUNT; i++) {
+        cout << i + 1 << ") " << sessions[i].movieName << '\n';
+    }
+}
+
+void showHall(const char hall[ROWS][SEATS_PER_ROW]) {
+    cout << "\n     ";
+
+    for (int j = 1; j <= SEATS_PER_ROW; j++) {
+        cout << setw(3) << j;
+    }
+
+    cout << "\n";
+
+    for (int i = 0; i < ROWS; i++) {
+        cout << " " << char('A' + i) << "  ";
+
+        for (int j = 0; j < SEATS_PER_ROW; j++) {
+            cout << setw(3) << hall[i][j];
+        }
+
+        cout << "  " << fixed << setprecision(0) << prices[i] << " грн\n";
+    }
+
+    cout << "\nЛегенда: . = вільне   X = зайняте\n";
+}
+
+bool isValidSeat(int row, int seat) {
+    return row >= 0 && row < ROWS && seat >= 0 && seat < SEATS_PER_ROW;
+}
+
+bool bookSeat(char hall[ROWS][SEATS_PER_ROW],
+              int row,
+              int seat,
+              const string& buyerName,
+              const string& movie,
+              vector<Booking>& bookings) {
+    if (!isValidSeat(row, seat)) {
+        cout << "Невірний ряд або місце!\n";
+        logEvent("Помилка бронювання: некоректний ряд або місце");
+        return false;
+    }
+
+    if (hall[row][seat] == 'X') {
+        cout << "Місце вже зайняте!\n";
+        logEvent("Спроба повторного бронювання місця "
+                 + string(1, char('A' + row)) + to_string(seat + 1)
+                 + " на фільм " + movie);
+        return false;
+    }
+
+    hall[row][seat] = 'X';
+
+    Booking newBooking;
+    newBooking.buyerName = buyerName;
+    newBooking.movie = movie;
+    newBooking.row = char('A' + row);
+    newBooking.seat = seat + 1;
+    newBooking.price = prices[row];
+
+    bookings.push_back(newBooking);
+
+    cout << "Місце " << newBooking.row << newBooking.seat
+         << " заброньовано за " << newBooking.price << " грн\n";
+
+    logEvent("Успішне бронювання: " + buyerName + ", "
+             + movie + ", місце "
+             + string(1, newBooking.row) + to_string(newBooking.seat));
+
+    return true;
+}
+
+void showBookings(const vector<Booking>& bookings) {
+    if (bookings.empty()) {
+        cout << "\nНаразі немає бронювань.\n";
+        return;
+    }
+
+    cout << "\n=== УСІ БРОНЮВАННЯ ===\n";
+    cout << left << setw(22) << "Покупець"
+         << setw(20) << "Фільм"
+         << setw(8) << "Місце"
+         << "Ціна\n";
+    cout << string(62, '-') << '\n';
+
+    double total = 0;
+
+    for (const Booking& booking : bookings) {
+        cout << left << setw(22) << booking.buyerName
+             << setw(20) << booking.movie
+             << setw(8) << (string(1, booking.row) + to_string(booking.seat))
+             << fixed << setprecision(0) << booking.price << " грн\n";
+
+        total += booking.price;
+    }
+
+    cout << string(62, '-') << '\n';
+    cout << "Всього заброньовано: " << bookings.size()
+         << " місць | Сума: " << fixed << setprecision(0)
+         << total << " грн\n";
+}
+
+void saveReportToFile(const vector<Booking>& bookings) {
+    ofstream reportFile("report.txt");
+
+    if (!reportFile.is_open()) {
+        cerr << "Помилка створення файлу report.txt\n";
+        return;
+    }
+
+    reportFile << "ЗВІТ ПРО БРОНЮВАННЯ МІСЦЬ У КІНОТЕАТРІ\n";
+    reportFile << string(55, '-') << '\n';
+
+    double total = 0;
+
+    for (const Booking& booking : bookings) {
+        reportFile << booking.buyerName << " | "
+                   << booking.movie << " | "
+                   << booking.row << booking.seat << " | "
+                   << fixed << setprecision(0) << booking.price << " грн\n";
+
+        total += booking.price;
+    }
+
+    reportFile << string(55, '-') << '\n';
+    reportFile << "Кількість бронювань: " << bookings.size() << '\n';
+    reportFile << "Загальна сума: " << fixed << setprecision(0)
+               << total << " грн\n";
+
+    cout << "Звіт збережено у файл report.txt\n";
+}
+
+void processBooking(MovieSession& session, vector<Booking>& bookings) {
+    string currentUser = readName();
+
+    cout << "\nПоточна схема залу (" << session.movieName << "):\n";
+    showHall(session.hall);
+
+    int freeSeats = 0;
+    for (int i = 0; i < ROWS; i++) {
+        for (int j = 0; j < SEATS_PER_ROW; j++) {
+            if (session.hall[i][j] == '.') {
+                freeSeats++;
+            }
+        }
+    }
+
+    if (freeSeats == 0) {
+        cout << "У цьому залі немає вільних місць.\n";
+        logEvent("Спроба бронювання у повністю заповненому залі: "
+                 + session.movieName);
+        return;
+    }
+
+    int ticketsCount = readInt("\nСкільки квитків бажаєте купити? ", 1, freeSeats);
+
+    int successful = 0;
+
+    for (int i = 0; i < ticketsCount; i++) {
+        cout << "\nМісце #" << i + 1 << ":\n";
+
+        char rowChar = readRow();
+        int row = rowChar - 'A';
+
+        int seatNum = readInt("Місце (1-12): ", 1, SEATS_PER_ROW);
+        int seat = seatNum - 1;
+
+        if (bookSeat(session.hall, row, seat, currentUser, session.movieName, bookings)) {
+            successful++;
+        }
+    }
+
+    cout << "\nУспішно заброньовано " << successful
+         << " з " << ticketsCount << " місць.\n";
+}
+
+void showMainMenu() {
+    cout << "\n=== ГОЛОВНЕ МЕНЮ ===\n";
+    cout << "1) Забронювати місце\n";
+    cout << "2) Переглянути схему залу\n";
+    cout << "3) Переглянути всі бронювання\n";
+    cout << "4) Зберегти звіт у файл\n";
+    cout << "0) Завершити роботу\n";
+}
+
+int main() {
+    MovieSession sessions[MOVIES_COUNT];
+    vector<Booking> bookings;
+
+    initSessions(sessions);
+    logEvent("Запуск системи бронювання");
+
+    cout << "=== СИСТЕМА БРОНЮВАННЯ МІСЦЬ У КІНОТЕАТРІ ===\n";
+
+    bool isRunning = true;
+
+    while (isRunning) {
+        showMainMenu();
+
+        int menuChoice = readInt("Оберіть дію: ", 0, 4);
+
+        switch (menuChoice) {
+            case 1: {
+                showMovies(sessions);
+                int movieChoice = readInt("Оберіть фільм (1-4): ", 1, MOVIES_COUNT);
+                processBooking(sessions[movieChoice - 1], bookings);
+                break;
+            }
+
+            case 2: {
+                showMovies(sessions);
+                int movieChoice = readInt("Оберіть фільм (1-4): ", 1, MOVIES_COUNT);
+                cout << "\nСхема залу (" << sessions[movieChoice - 1].movieName << "):\n";
+                showHall(sessions[movieChoice - 1].hall);
+                break;
+            }
+
+            case 3:
+                showBookings(bookings);
+                break;
+
+            case 4:
+                saveReportToFile(bookings);
+                logEvent("Сформовано файл звіту report.txt");
+                break;
+
+            case 0:
+                isRunning = false;
+                break;
+        }
+    }
+
+    cout << "\n=== ПІДСУМКОВИЙ ЗВІТ ===\n";
+    showBookings(bookings);
+    saveReportToFile(bookings);
+
+    logEvent("Завершення роботи системи бронювання");
+
+    cout << "Гарного перегляду!\n";
+    return 0;
+}
